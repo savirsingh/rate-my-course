@@ -5,6 +5,7 @@ import java.awt.FlowLayout;
 import java.awt.event.HierarchyEvent;
 import java.beans.PropertyChangeListener;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
@@ -34,6 +35,7 @@ public final class CourseBrowser extends JPanel {
     private final JButton retry = new JButton("Retry");
     private final JButton previous = new JButton("Previous");
     private final JButton next = new JButton("Next");
+    private final JButton save = new JButton("Save selected course");
     private final JLabel status = new JLabel("Loading courses...");
     private final DefaultListModel<String> listModel = new DefaultListModel<>();
     private final JList<String> results = new JList<>(listModel);
@@ -44,9 +46,22 @@ public final class CourseBrowser extends JPanel {
     private Runnable retryAction;
 
     public CourseBrowser(SearchController controller, SearchViewModel viewModel, String catalogueLabel) {
+        this(controller, viewModel, catalogueLabel, null);
+    }
+
+    public CourseBrowser(SearchController controller, SearchViewModel viewModel, String catalogueLabel,
+            Consumer<String> saveCourse) {
         super(new BorderLayout());
         this.controller = controller;
         this.viewModel = viewModel;
+        save.setVisible(saveCourse != null);
+        save.setEnabled(false);
+        save.addActionListener(event -> {
+            int index = results.getSelectedIndex();
+            if (index >= 0 && saveCourse != null) {
+                saveCourse.accept(renderedState.courses.get(index).code);
+            }
+        });
         JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEFT));
         addLabelled(filters, "Course code or name", query);
         addLabelled(filters, "Subject (e.g. CSC)", subject);
@@ -69,6 +84,7 @@ public final class CourseBrowser extends JPanel {
                     details.setText(renderedState.courses.get(index).details);
                     details.setCaretPosition(0);
                 }
+                save.setEnabled(!busy && index >= 0);
             }
         });
         JSplitPane content = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
@@ -81,6 +97,7 @@ public final class CourseBrowser extends JPanel {
         JPanel pages = new JPanel();
         pages.add(previous);
         pages.add(next);
+        pages.add(save);
         add(heading, BorderLayout.NORTH);
         add(content, BorderLayout.CENTER);
         add(pages, BorderLayout.SOUTH);
@@ -200,6 +217,7 @@ public final class CourseBrowser extends JPanel {
         subject.setEnabled(!busy);
         year.setEnabled(!busy);
         retry.setEnabled(!busy);
+        save.setEnabled(!busy && results.getSelectedIndex() >= 0);
         updatePageButtons();
     }
 

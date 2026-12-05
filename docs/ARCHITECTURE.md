@@ -1,6 +1,94 @@
 # Rate My Course architecture
 
-One Swing window hosts **Find courses** (Savir, UC1), **Submit review** (Carey, UC2), and **Compare courses** (Jimmy, UC3). All three use the same catalog. UC2 and UC3 also share the local review file. Lucas owns the separate saved-course engine (UC4). The standalone UC3 terminal demo uses its own fictional in-memory ratings. [Launch instructions and persistence walkthrough](../README.md)
+One Swing window hosts **Find courses** (Savir, UC1), **Submit review** (Carey, UC2), **Compare courses** (Jimmy, UC3),
+and **Saved courses** (Lucas, UC4). All four use the same catalog. UC2 and UC3 also share the local review file.
+UC4 uses its existing JSON repository for profile-specific saved references. The standalone UC3 terminal demo uses its
+own fictional in-memory ratings. [Launch instructions and persistence walkthrough](../README.md)
+
+## Saved courses in the shared application
+
+The UC4 GUI integration starts from `7a9da83`, including merged PR #10. It reuses `SavedCoursesInteractor`, all three
+input operations and their output boundary, `SavedCourseList`, and `JsonSavedCourseRepository`.
+`AppBuilder.configured()` constructs one saved-course repository at `savedcourses.path` (default `saved-courses.json`)
+and passes the existing shared `CourseCatalog` to UC4. The explicit injection constructor also accepts a repository and
+profile for tests. The original six-argument builder constructor remains compatible and supplies in-memory UC4 storage.
+
+`SavedCoursesController` packages raw values with the configured profile. Validation, normalization, duplicate prevention,
+catalog verification, and ordered membership remain in the existing interactor/entity. `SavedCourseItemData` now also
+carries faculty, optional credits, and official links as immutable plain output data. It keeps the original constructor.
+`SavedCoursesPresenter` formats rows, missing metadata, confirmations, and typed failures, then replaces observable,
+immutable `SavedCoursesViewModel.State` snapshots. The Swing card only knows its controller and view model.
+
+`Screen.SAVED_COURSES` is registered through the same `ViewManager` as UC1–UC3. UC1 receives a selected-code callback
+from AppBuilder; its **Save selected course** button invokes the UC4 card's asynchronous action and shared navigation.
+The browser never accesses storage. This placement follows the existing inspection workflow provisionally: the original
+project blueprint is absent from the repository and was not available during implementation.
+
+All UC4 controller calls run in `SwingWorker.doInBackground()`, including file reads/writes and metadata lookups. The card
+serializes its requests and disables its operation buttons while busy. Navigation stays available. Saves requested from
+UC1 during an in-flight UC4 request are queued on the EDT and executed in order afterward. Model notifications occur on
+the calling thread; the view schedules rendering on the EDT, reads the latest snapshot, and removes its listener when
+detached. Reattachment renders any result completed while detached.
+
+A successful save is followed by a background load for current metadata. Confirmed removal filters the display snapshot
+without a catalog call or automatic metadata reload. Missing or unavailable metadata never removes a stored reference.
+Storage failures keep the previous display snapshot and show an explicit error; Refresh retries. Unexpected worker
+failures restore the controls and advise checking storage before retrying, because a mutation may already have completed.
+
+The existing JSON DAO requires the configured file's parent directory to exist. Missing files mean empty storage. It
+validates the entire version-1 document and atomically replaces it after a mutation. It synchronizes one DAO instance;
+multiple application processes or sync services are outside that guarantee. This integration does not change its schema,
+locking guarantees, or error behavior. Default runtime files and temporary siblings are ignored by Git.
+
+### Demo identity limitation
+
+There is no shared profile-selection mechanism on main. The existing architecture notes record the blueprint's demo-profile
+requirement but supply no canonical ID. The provisional default is therefore `demo-profile`, with `-Dprofile.id=Alice` selecting
+another UC4 profile at launch. Normalization and case-sensitive separation remain the existing entity's rules. The profile is
+visible on the saved-course card. No project-wide selector or authentication was introduced. UC2 still has no author ID;
+coordinate a shared selector, review schema migration, and review uniqueness with Carey before changing that contract.
+
+### UC4 runtime UML
+
+```mermaid
+sequenceDiagram
+    actor Student
+    participant Search as UC1 CourseBrowser
+    participant View as SavedCoursesView
+    participant C as SavedCoursesController
+    participant I as SavedCoursesInteractor
+    participant Catalog as Shared CourseCatalog
+    participant Repo as JsonSavedCourseRepository
+    participant P as SavedCoursesPresenter
+    participant VM as SavedCoursesViewModel
+    Student->>Search: Select course and Save selected course
+    Search->>View: Selected code callback; navigate through shared model
+    View->>C: Background worker: save(code)
+    C->>I: save(profile, code)
+    I->>Repo: load(profile)
+    opt New reference
+        I->>Catalog: findByCode(code)
+        I->>Repo: addIfAbsent(profile, code)
+    end
+    I->>P: presentSave(confirmed outcome)
+    P->>VM: Publish immutable state
+    View->>C: Background load for metadata
+    C->>I: load(profile)
+    I->>Repo: load(profile)
+    I->>Catalog: Optional metadata per saved reference
+    I->>P: presentLoad(ordered references, including missing metadata)
+    P->>VM: Publish formatted rows
+    VM-->>View: EDT render of latest state
+    Student->>View: Remove selected course
+    View->>C: Background worker: remove(code)
+    C->>I: remove(profile, code)
+    I->>Repo: removeIfPresent(profile, code)
+    I->>P: presentRemove(confirmed outcome)
+    P->>VM: Publish remaining rows without API access
+    VM-->>View: EDT render
+```
+
+[UC4 verification, screenshots, and manual instructions](UC4_VERIFICATION.md)
 
 ## Persistent reviews in the Swing application
 
@@ -89,6 +177,7 @@ classDiagram
         class CourseBrowser
         class CompareCoursesView
         class SubmitReviewView
+        class SavedCoursesView
     }
     namespace console {
         class ComparisonConsole
@@ -104,6 +193,9 @@ classDiagram
         class SubmitReviewController
         class SubmitReviewPresenter
         class SubmitReviewViewModel
+        class SavedCoursesController
+        class SavedCoursesPresenter
+        class SavedCoursesViewModel
     }
     namespace usecase {
         class SearchInputBoundary
@@ -119,16 +211,22 @@ classDiagram
         class SubmitReviewInputBoundary
         class SubmitReviewInteractor
         class SubmitReviewOutputBoundary
+        class SavedCoursesInputBoundary
+        class SavedCoursesInteractor
+        class SavedCoursesOutputBoundary
+        class SavedCourseRepository
     }
     namespace dataaccess {
         class HttpCourseCatalog
         class TsvCourseCatalogue
         class DemoReviewRepository
         class JsonReviewRepository
+        class JsonSavedCourseRepository
     }
     namespace entity {
         class Course
         class Review
+        class SavedCourseList
     }
     Main --> AppBuilder
     CompareCoursesMain --> AppBuilder
@@ -137,6 +235,20 @@ classDiagram
     ViewManager o-- CourseBrowser
     ViewManager o-- CompareCoursesView
     ViewManager o-- SubmitReviewView
+    ViewManager o-- SavedCoursesView
+    CourseBrowser --> SavedCoursesView : selected code callback
+    SavedCoursesView --> SavedCoursesController
+    SavedCoursesView --> SavedCoursesViewModel
+    SavedCoursesController --> SavedCoursesInputBoundary
+    SavedCoursesInteractor ..|> SavedCoursesInputBoundary
+    SavedCoursesInteractor --> SavedCourseRepository
+    SavedCoursesInteractor --> CourseCatalog
+    SavedCoursesInteractor --> SavedCourseList
+    SavedCoursesInteractor --> SavedCoursesOutputBoundary
+    SavedCoursesPresenter ..|> SavedCoursesOutputBoundary
+    SavedCoursesPresenter --> SavedCoursesViewModel
+    JsonSavedCourseRepository ..|> SavedCourseRepository
+    SavedCourseRepository --> SavedCourseList
     SubmitReviewView --> SubmitReviewController
     SubmitReviewView --> SubmitReviewViewModel
     SubmitReviewController --> SubmitReviewInputBoundary
@@ -176,7 +288,7 @@ classDiagram
     ReviewRepository --> Review
 ```
 
-The diagram shows the wired Swing features and the console. Lucas's merged UC4 engine uses `SavedCoursesInteractor → SavedCourseRepository → SavedCourseList` and the existing `CourseCatalog`. Carey's original `SubmitReviewExample` remains a standalone prototype.
+The diagram shows all four wired Swing features and the console. Carey's original `SubmitReviewExample` remains a standalone prototype.
 
 ## Dependency Rule and data ownership
 
@@ -235,10 +347,11 @@ sequenceDiagram
 | **Savir · UC1** | `usecase/search`, `interfaceadapter/search`, `view/CourseBrowser.java` and search tests | Search, filtering, paging, retry and inspection run in the first card. If the group wants actions on a selected row, pass its course code to the destination feature's controller and coordinate navigation through the shared model. |
 | **Carey · UC2** | `usecase/submitreview`, `interfaceadapter/submitreview`, `view/SubmitReviewView.java` and submission tests | Coordinate author identity and duplicate handling when the team introduces the shared profile selector. |
 | **Jimmy · UC3** | `usecase/compare`, `interfaceadapter/compare`, `view/CompareCoursesView.java`, `console`, comparison tests | The Swing workflow tests exercise refreshed counts, averages, and failure states after a submission. |
-| **Lucas · UC4** | `entity/SavedCourseList`, `usecase/savedcourses`, `SavedCourseRepository`, in-memory/JSON repositories and tests | Integrate the saved-course controller, presenter, model and panel with the shell when ready. |
+| **Lucas · UC4** | `entity/SavedCourseList`, `usecase/savedcourses`, `interfaceadapter/savedcourses`, `view/SavedCoursesView`, repositories and tests | Integrated with the shared shell and UC1 selected-code action. Coordinate future shared identity with UC2. |
 | **Shared · coordinate with affected owners** | `app`, `ViewManagerModel`, `view/ViewManager`, `entity`, `usecase/gateway`, `dataaccess` and the architecture guide | Add one `Screen` value and one `views.addView(...)` call per finished screen. Give each engine only the gateway operations that it consumes. |
 
-**Decisions for the group.** Agree on the shared profile ID source and the location for Lucas's JSON store. Decide whether selecting a search result should prefill comparison, submission or saving.
+**Decisions for the group.** Confirm UC1's Save button and provisional demo-profile name against the original blueprint.
+Agree on a shared profile selector and UC2 author migration. UC4's JSON location is configurable; the default is `saved-courses.json`.
 
 ## Verification
 
@@ -248,6 +361,12 @@ sequenceDiagram
 | Foundation on shared base | 103 tests passed | 0 violations |
 | Temporary export of UC4 `3edab4f` with foundation Java changes | 199 tests passed, including 96 UC4 cases | 0 violations |
 | Persistent reviews on merged UC2 `374acd1` | 239 tests passed | 0 violations |
+| UC4 GUI on merged PR #10 `7a9da83` | 254 tests passed | 0 violations |
+
+On December 5, 2026, the repository user manually completed all eight UC4 walkthrough steps and reported no unexpected
+errors across all four use cases, restarts, profile separation, an API outage, and storage-error recovery.
+This desktop verification was performed by the user; Codex's desktop-control tools remained unavailable.
+See [the recorded results and reproduction steps](UC4_VERIFICATION.md).
 
 The first three builds compiled and packaged under Java 11, with zero failed, errored or skipped tests. Their final suites ran headless with Maven offline. HTTP adapter tests exercise both endpoints with loopback servers. The temporary UC4 build checked source and test compatibility without changing branch history. In separate launch checks, the original console accepted `q` and the actual Swing window displayed all eight offline demo courses.
 

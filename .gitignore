@@ -37,6 +37,11 @@ build/
 ### Mac OS ###
 .DS_Store
 
+### Local application data ###
+/saved-courses.json
+/.saved-courses-*.tmp
+/saved-courses.json.lock
+
 ### Local review storage ###
 reviews.json
 reviews.json.lock

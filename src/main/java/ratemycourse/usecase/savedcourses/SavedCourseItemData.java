@@ -2,6 +2,8 @@ package ratemycourse.usecase.savedcourses;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * Immutable output data object for one saved reference and its optional current title.
@@ -19,6 +21,9 @@ public final class SavedCourseItemData {
     public final String courseCode;
     public final Optional<String> title;
     public final MetadataStatus metadataStatus;
+    public final String faculty;
+    public final Optional<BigDecimal> credits;
+    public final List<String> calendarLinks;
 
     /**
      * Packages an item and checks that its title agrees with its metadata status.
@@ -31,9 +36,18 @@ public final class SavedCourseItemData {
      * @throws IllegalArgumentException if AVAILABLE lacks a nonblank title or another status includes a title
      */
     public SavedCourseItemData(String courseCode, Optional<String> title, MetadataStatus metadataStatus) {
+        this(courseCode, title, metadataStatus, "", Optional.empty(), List.of());
+    }
+
+    /** Carries available official metadata as plain output values without exposing the Course entity. */
+    public SavedCourseItemData(String courseCode, Optional<String> title, MetadataStatus metadataStatus,
+            String faculty, Optional<BigDecimal> credits, List<String> calendarLinks) {
         this.courseCode = Objects.requireNonNull(courseCode);
         this.title = Objects.requireNonNull(title);
         this.metadataStatus = Objects.requireNonNull(metadataStatus);
+        this.faculty = Objects.requireNonNull(faculty);
+        this.credits = Objects.requireNonNull(credits);
+        this.calendarLinks = List.copyOf(calendarLinks);
         if (metadataStatus == MetadataStatus.AVAILABLE ? title.isEmpty() || title.get().isBlank() : title.isPresent()) {
             throw new IllegalArgumentException("Only available metadata has a nonblank title.");
         }

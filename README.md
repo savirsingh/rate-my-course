@@ -1,12 +1,35 @@
 # Rate My Course
 
-Open the shared Swing application to find UofT courses, submit reviews, and compare course ratings. With JDK 11 and Maven 3.9, run the following from the repository root.
+Open the shared Swing application to find UofT courses, submit reviews, compare course ratings, and manage saved courses.
+With JDK 11 and Maven 3.9, run the following from the repository root.
 
 ```sh
 mvn -q compile exec:java "-Dexec.mainClass=ratemycourse.app.Main"
 ```
 
 Add `"-Dcatalogue.mode=demo"` to use the eight-course offline catalog. The Swing application saves submitted reviews to `reviews.json` in its working directory. Set `"-Dreviews.path=path/to/reviews.json"` to use another file.
+
+### Saved courses (UC4)
+
+Select a result in **Find courses**, inspect its information, and click **Save selected course**. The application opens
+**Saved courses** and confirms the save. You can also enter a full course code there and click **Save course**.
+Select a saved row to inspect its title, faculty, available credits, and official links. **Refresh** reloads the list and
+current metadata; **Remove selected course** removes the selected reference without looking up the course again.
+
+Saved references persist in `saved-courses.json` in saved order. Duplicates are successful no-ops. A missing course or a
+catalog outage leaves its reference visible and removable. Storage failures show an error and keep the last displayed list;
+that list is a previous snapshot until Refresh succeeds. Runtime data is ignored by Git.
+
+Use `"-Dsavedcourses.path=path/to/saved.json"` to select another file; its parent directory must already exist.
+UC4 uses the provisional demo profile `demo-profile`, configurable with `"-Dprofile.id=Alice"`. IDs are case-sensitive,
+with surrounding whitespace removed. Reusing a file with another ID loads that profile's separate list.
+The shared selector described in the architecture notes has not been implemented. This option applies to UC4 only;
+UC2 reviews remain unattributed. The original blueprint is not in this checkout, so the default name and UC1 button
+placement must be confirmed against that document. A shared identity system requires coordination with UC2.
+
+![Saved courses with current course information](docs/images/uc4-saved-courses.png)
+
+See the [UC4 walkthrough, capture method, and completed manual verification](docs/UC4_VERIFICATION.md).
 
 To try persistence with a separate file, run this command twice from the same directory.
 

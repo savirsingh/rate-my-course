@@ -7,7 +7,7 @@ import java.util.Objects;
 /** The active application screen. The Swing shell changes this state on the event-dispatch thread. */
 public final class ViewManagerModel {
     public enum Screen {
-        SEARCH("Find courses"), COMPARE("Compare courses"), SUBMIT_REVIEW("Submit review");
+        SEARCH("Find courses"), COMPARE("Compare courses"), SUBMIT_REVIEW("Submit review"), SAVED_COURSES("Saved courses");
 
         public final String title;
 

@@ -165,7 +165,8 @@ public final class SavedCoursesInteractor implements SavedCoursesInputBoundary {
             } else {
                 Course course = result.get();
                 if (matches(code, course) && course.title != null && !course.title.isBlank()) {
-                    return new SavedCourseItemData(code, Optional.of(course.title), MetadataStatus.AVAILABLE);
+                    return new SavedCourseItemData(code, Optional.of(course.title), MetadataStatus.AVAILABLE,
+                            course.faculty == null ? "" : course.faculty, course.credits, course.calendarLinks);
                 }
             }
         } catch (DataAccessException ex) {
