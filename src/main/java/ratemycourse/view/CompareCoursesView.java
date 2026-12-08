@@ -1,13 +1,9 @@
 package ratemycourse.view;
 
 import java.awt.BorderLayout;
-import java.awt.Dimension;
 import java.awt.GridBagLayout;
-import java.awt.GridLayout;
 import java.beans.PropertyChangeListener;
 import java.util.concurrent.ExecutionException;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -32,6 +28,8 @@ public final class CompareCoursesView extends JPanel {
     private final CompareCoursesViewModel model;
     private final CoursePicker firstPicker;
     private final CoursePicker secondPicker;
+    private final ReviewInspector firstReviews;
+    private final ReviewInspector secondReviews;
     private long generation;
     private String lastFirstCode;
     private String lastSecondCode;
@@ -45,11 +43,18 @@ public final class CompareCoursesView extends JPanel {
 
     public CompareCoursesView(CompareCoursesController controller, CompareCoursesViewModel model, String catalogLabel,
             CourseSelection selection) {
+        this(controller, model, catalogLabel, selection, null, null);
+    }
+
+    public CompareCoursesView(CompareCoursesController controller, CompareCoursesViewModel model, String catalogLabel,
+            CourseSelection selection, ReviewInspector firstReviews, ReviewInspector secondReviews) {
         super(new BorderLayout(0, Theme.MD));
         firstPicker = new CoursePicker(first, selection);
         secondPicker = new CoursePicker(second, selection);
         this.controller = controller;
         this.model = model;
+        this.firstReviews = firstReviews;
+        this.secondReviews = secondReviews;
         DashboardUi.page(this);
         JPanel heading = DashboardUi.panel(new BorderLayout(0, Theme.MD));
         heading.add(DashboardUi.heading("Compare courses", "Catalogue  ·  " + catalogLabel,
@@ -95,6 +100,7 @@ public final class CompareCoursesView extends JPanel {
 
     public void startFrom(String code) {
         generation++;
+        clearReviews();
         first.setText(code);
         second.setText("");
         lastFirstCode = null;
@@ -109,6 +115,7 @@ public final class CompareCoursesView extends JPanel {
     private void compare(String firstCode, String secondCode) {
         firstPicker.dismiss();
         secondPicker.dismiss();
+        clearReviews();
         long request = generation;
         lastFirstCode = firstCode;
         lastSecondCode = secondCode;
@@ -158,6 +165,15 @@ public final class CompareCoursesView extends JPanel {
         }.execute();
     }
 
+    private void clearReviews() {
+        if (firstReviews != null) {
+            firstReviews.select(null);
+        }
+        if (secondReviews != null) {
+            secondReviews.select(null);
+        }
+    }
+
     private void renderWhenReady() {
         if (compare.isEnabled() && !refreshPending) {
             State state = model.getState();
@@ -189,22 +205,10 @@ public final class CompareCoursesView extends JPanel {
             status.setText("Review averages are out of 5.");
             status.setToolTipText(null);
             status.setHorizontalAlignment(JLabel.LEADING);
-            JPanel columns = new JPanel(new GridLayout(1, 2, Theme.MD, 0)) {
-                @Override
-                public Dimension getMaximumSize() {
-                    return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
-                }
-            };
-            columns.setOpaque(false);
-            columns.add(ComparisonCard.create(state.courses.get(0), "First course results"));
-            columns.add(ComparisonCard.create(state.courses.get(1), "Second course results"));
-            JPanel stack = DashboardUi.panel(null);
-            stack.setLayout(new BoxLayout(stack, BoxLayout.PAGE_AXIS));
-            stack.add(columns);
-            stack.add(Box.createVerticalGlue());
             JPanel comparison = DashboardUi.panel(new BorderLayout(0, Theme.SM));
             comparison.add(status, BorderLayout.NORTH);
-            comparison.add(stack, BorderLayout.CENTER);
+            comparison.add(ComparisonCard.columns(state.courses.get(0), firstReviews,
+                    state.courses.get(1), secondReviews), BorderLayout.CENTER);
             replaceResults(comparison);
         }
     }

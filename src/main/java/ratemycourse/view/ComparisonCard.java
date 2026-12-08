@@ -2,6 +2,7 @@ package ratemycourse.view;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridLayout;
 import javax.swing.BorderFactory;
@@ -19,20 +20,47 @@ import ratemycourse.view.theme.OfficialListings;
 import ratemycourse.view.theme.RatingIndicator;
 import ratemycourse.view.theme.Theme;
 
-/** One immutable comparison result. Both cards anchor their rating rows at the same bottom edge. */
+/** Side-by-side results with aligned rating summaries and independently scrollable bodies. */
 final class ComparisonCard {
     private ComparisonCard() {
     }
 
-    static JPanel create(Column course, String name) {
-        JPanel card = DashboardUi.card(new BorderLayout(0, Theme.SM), Theme.LG);
+    static JPanel columns(Column first, ReviewInspector firstReviews, Column second, ReviewInspector secondReviews) {
+        JPanel left = information(first, "First course results");
+        JPanel right = information(second, "Second course results");
+        JPanel columns = DashboardUi.panel(new GridLayout(1, 2, Theme.MD, 0));
+        columns.add(create(first, "First course results", left, right, firstReviews));
+        columns.add(create(second, "Second course results", right, left, secondReviews));
+        return columns;
+    }
+
+    private static JPanel create(Column course, String name, JPanel information, JPanel otherInformation, ReviewInspector inspector) {
+        JPanel card = DashboardUi.card(new BorderLayout(), Theme.LG);
         card.getAccessibleContext().setAccessibleName(name);
-        JTextPane metadata = new JTextPane() {
+        JPanel summary = new JPanel(new BorderLayout(0, Theme.SM)) {
             @Override
-            public boolean getScrollableTracksViewportWidth() {
-                return true;
+            public Dimension getPreferredSize() {
+                Dimension size = super.getPreferredSize();
+                // A wrapped course title or faculty on either side reserves the same space on both.
+                size.height += Math.max(0, otherInformation.getPreferredSize().height - information.getPreferredSize().height);
+                return size;
             }
         };
+        summary.setOpaque(false);
+        summary.add(information, BorderLayout.CENTER);
+        summary.add(reviews(course.reviews), BorderLayout.SOUTH);
+        JPanel body = new CourseInspectorBody(true);
+        body.add(summary, BorderLayout.NORTH);
+        if (inspector != null) {
+            inspector.select(course.code);
+            body.add(inspector, BorderLayout.CENTER);
+        }
+        card.add(DashboardUi.scroll(body), BorderLayout.CENTER);
+        return card;
+    }
+
+    private static JPanel information(Column course, String name) {
+        JTextPane metadata = new JTextPane();
         metadata.setEditable(false);
         metadata.setBackground(Theme.PAPER);
         metadata.setBorder(null);
@@ -46,11 +74,9 @@ final class ComparisonCard {
         OfficialListings listings = new OfficialListings();
         listings.setListings(course.code, course.calendarLinks);
         JPanel information = DashboardUi.panel(new BorderLayout(0, Theme.XS));
-        information.add(DashboardUi.scroll(metadata), BorderLayout.CENTER);
+        information.add(metadata, BorderLayout.CENTER);
         information.add(listings, BorderLayout.SOUTH);
-        card.add(information, BorderLayout.CENTER);
-        card.add(reviews(course.reviews), BorderLayout.SOUTH);
-        return card;
+        return information;
     }
 
     private static void line(StyledDocument document, String text, Font font, Color color, int spaceAfter) {

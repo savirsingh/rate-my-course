@@ -11,6 +11,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
+import javax.swing.text.DefaultCaret;
 import ratemycourse.entity.ReviewDetails;
 import ratemycourse.interfaceadapter.inspectreviews.ReviewsController;
 import ratemycourse.interfaceadapter.inspectreviews.ReviewsViewModel;
@@ -19,18 +20,26 @@ import ratemycourse.interfaceadapter.inspectreviews.ReviewsViewModel.Status;
 import ratemycourse.view.theme.DashboardUi;
 import ratemycourse.view.theme.Theme;
 
-/** One compact, newest-first review page shared by both course inspectors. */
+/** A newest-first review page, optionally including the course's aggregate ratings. */
 public final class ReviewInspector extends JPanel {
+    public enum Mode { WITH_SUMMARY, LIST_ONLY }
+
     private final ReviewsController controller;
     private final ReviewsViewModel model;
+    private final Mode mode;
     private String selectedCode;
     private int page;
     private boolean revealWhenLoaded;
 
     public ReviewInspector(ReviewsController controller, ReviewsViewModel model) {
+        this(controller, model, Mode.WITH_SUMMARY);
+    }
+
+    public ReviewInspector(ReviewsController controller, ReviewsViewModel model, Mode mode) {
         super(new BorderLayout(0, Theme.SM));
         this.controller = controller;
         this.model = model;
+        this.mode = mode;
         setOpaque(false);
         setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.LINE),
                 BorderFactory.createEmptyBorder(Theme.MD, 0, 0, 0)));
@@ -73,18 +82,19 @@ public final class ReviewInspector extends JPanel {
         status.getAccessibleContext().setAccessibleName("Course review status");
         if (state.status == Status.UNAVAILABLE) {
             JTextArea message = DashboardUi.readingArea("Review storage error");
+            ((DefaultCaret) message.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
             message.setText(state.message);
             message.setForeground(Theme.ERROR);
             add(message, BorderLayout.CENTER);
             JButton retry = DashboardUi.secondary("Retry reviews");
             retry.addActionListener(event -> refresh(selectedCode));
             header.add(retry, BorderLayout.EAST);
-        } else {
+        } else if (mode == Mode.WITH_SUMMARY || state.status != Status.LOADED) {
             status.setHorizontalAlignment(JLabel.TRAILING);
             header.add(status, BorderLayout.CENTER);
         }
         add(header, BorderLayout.NORTH);
-        if (state.status == Status.LOADED || state.status == Status.EMPTY) {
+        if (mode == Mode.WITH_SUMMARY && (state.status == Status.LOADED || state.status == Status.EMPTY)) {
             JPanel metrics = DashboardUi.panel(new GridLayout(0, 1));
             ComparisonCard.metric(metrics, "Enjoyment", average(state.summary.enjoyment));
             ComparisonCard.metric(metrics, "Difficulty", average(state.summary.difficulty));
@@ -92,9 +102,10 @@ public final class ReviewInspector extends JPanel {
             add(metrics, BorderLayout.CENTER);
             if (state.reviews.isEmpty()) {
                 add(DashboardUi.text("0 reviews", Theme.LABEL, Theme.MUTED), BorderLayout.SOUTH);
-            } else {
-                add(reviewPage(state), BorderLayout.SOUTH);
             }
+        }
+        if (state.status == Status.LOADED) {
+            add(reviewPage(state), mode == Mode.LIST_ONLY ? BorderLayout.CENTER : BorderLayout.SOUTH);
         }
         revalidate();
         repaint();
@@ -109,6 +120,8 @@ public final class ReviewInspector extends JPanel {
         JPanel card = DashboardUi.card(new BorderLayout(0, Theme.XS), Theme.SM);
         String author = review.profileId == null || review.profileId.isBlank() ? "Anonymous" : review.profileId;
         JTextArea content = DashboardUi.readingArea("Individual course review");
+        // Populating a read-only page must not scroll its enclosing course past the title.
+        ((DefaultCaret) content.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
         String ratings = "Enjoyment " + review.ratings.enjoyment + "   ·   Difficulty " + review.ratings.difficulty
                 + "   ·   Workload " + review.ratings.workload;
         content.setText(author + "   ·   " + review.term + "\n" + ratings + "\n\n"

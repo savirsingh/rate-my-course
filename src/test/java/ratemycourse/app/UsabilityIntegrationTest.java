@@ -10,7 +10,9 @@ import org.junit.jupiter.api.io.TempDir;
 import ratemycourse.dataaccess.JsonReviewRepository;
 import ratemycourse.dataaccess.JsonSavedCourseRepository;
 import ratemycourse.dataaccess.TsvCourseCatalogue;
+import ratemycourse.usecase.submitreview.SubmitReviewInputData;
 import ratemycourse.view.ReviewFormDriver;
+import ratemycourse.view.ReviewInspector;
 import ratemycourse.view.ViewManager;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -71,7 +73,9 @@ class UsabilityIntegrationTest {
             ui.await("refreshed inspector", () -> label(ui.search, "1 review") && review(ui.search).contains("A test of shared"));
             assertTrue(edt(() -> review(ui.search).contains("demo-profile   ·   fall 2026")));
             ui.click(ui.shell, "Compare courses");
-            ui.await("updated comparison", () -> label(ui.compare, "Reviews: 1") && label(ui.compare, "5.00"));
+            ui.await("updated comparison", () -> label(ui.compare, "Reviews: 1") && label(ui.compare, "5.00")
+                    && review(ui.compare).contains("A test of shared review storage.")
+                    && label(children(ui.compare, ReviewInspector.class).get(1), "No reviews yet."));
             ui.click(ui.shell, "Submit review");
             edt(() -> {
                 field(ui.submit, 0).setText(" CSC207H1 ");
@@ -113,6 +117,55 @@ class UsabilityIntegrationTest {
                     && !button(restarted.saved, "Compare course").isEnabled());
         } finally {
             close(restarted);
+        }
+    }
+
+    @Test
+    void comparisonNavigationIsIndependentAndResetsWhenThePairIsReversed() throws Exception {
+        JsonReviewRepository store = new JsonReviewRepository(directory.resolve("reviews.json"));
+        for (String code : new String[]{"CSC207H1", "MAT137Y1"}) {
+            store.saveIfUnique(new SubmitReviewInputData(code, "Winter 2025", 1, 2, 3, code + " first comment", "Ada"));
+            store.saveIfUnique(new SubmitReviewInputData(code, "Fall 2026", 5, 4, 3, code + " latest comment", "Sam"));
+        }
+        CourseFlowDriver ui = open();
+        try {
+            ui.click(ui.shell, "Compare courses");
+            edt(() -> {
+                field(ui.compare, 0).setText("cSc207");
+                field(ui.compare, 1).setText("mat137");
+                button(ui.compare, "Compare").doClick(0);
+                return null;
+            });
+            ui.await("both review pages", () -> children(ui.compare, ReviewInspector.class).size() == 2
+                    && children(ui.compare, ReviewInspector.class).stream().allMatch(side -> label(side, "1 of 2")));
+            edt(() -> {
+                ReviewInspector left = children(ui.compare, ReviewInspector.class).get(0);
+                ReviewInspector right = children(ui.compare, ReviewInspector.class).get(1);
+                button(left, "Older").doClick(0);
+                assertTrue(review(left).contains("Ada   ·   winter 2025"));
+                assertTrue(review(left).contains("Enjoyment 1   ·   Difficulty 2   ·   Workload 3"));
+                assertTrue(review(left).endsWith("CSC207H1 first comment"));
+                assertTrue(review(right).endsWith("MAT137Y1 latest comment"));
+                assertFalse(button(left, "Older").isEnabled());
+                assertFalse(button(right, "Newer").isEnabled());
+                button(right, "Older").doClick(0);
+                button(left, "Newer").doClick(0);
+                assertTrue(review(left).endsWith("CSC207H1 latest comment"));
+                assertTrue(review(right).endsWith("MAT137Y1 first comment"));
+                field(ui.compare, 0).setText("mat137");
+                field(ui.compare, 1).setText("csc207");
+                button(ui.compare, "Compare").doClick(0);
+                assertTrue(review(left).isEmpty());
+                assertTrue(review(right).isEmpty());
+                return null;
+            });
+            ui.await("newest review for each swapped course", () -> {
+                var sides = children(ui.compare, ReviewInspector.class);
+                return sides.size() == 2 && review(sides.get(0)).endsWith("MAT137Y1 latest comment")
+                        && review(sides.get(1)).endsWith("CSC207H1 latest comment");
+            });
+        } finally {
+            close(ui);
         }
     }
 
