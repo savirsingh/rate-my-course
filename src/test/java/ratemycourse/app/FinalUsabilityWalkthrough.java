@@ -34,10 +34,10 @@ public final class FinalUsabilityWalkthrough {
     private final CourseFlowDriver ui;
     private final Path captures;
 
-    private FinalUsabilityWalkthrough(Path captures) {
+    private FinalUsabilityWalkthrough(Path captures, AppBuilder builder) {
         this.captures = captures;
         frame = new JFrame("Rate My Course — Synthetic demonstration reviews");
-        ViewManager shell = AppBuilder.configured().build();
+        ViewManager shell = builder.build();
         frame.setContentPane(shell);
         frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         frame.setSize(1200, 880);
@@ -63,7 +63,8 @@ public final class FinalUsabilityWalkthrough {
         }
         Path captures = Path.of("docs/images/final-usability");
         Files.createDirectories(captures);
-        FinalUsabilityWalkthrough run = edt(() -> new FinalUsabilityWalkthrough(captures));
+        AppBuilder builder = AppBuilder.configured();
+        FinalUsabilityWalkthrough run = edt(() -> new FinalUsabilityWalkthrough(captures, builder));
         try {
             if (restart) {
                 run.reopen();

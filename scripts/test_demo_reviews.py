@@ -149,16 +149,31 @@ class GeneratorTest(unittest.TestCase):
         doc["reviews"].append(dict(doc["reviews"][0], profileId="demo-profile"))
         native.write_text(json.dumps(doc), encoding="utf-8")
         with patch.object(demo, "DATA", dest), patch("demo.subprocess.run") as run:
-            demo.launch(offline=True)
-            command = run.call_args.args[0]
-            self.assertIn("-Dcatalogue.path=scripts/fixtures/catalogue-2026-27.tsv", command)
-            self.assertIn("-Dreviews.synthetic=true", command)
-            self.assertIn("-Dprofile.id=demo-profile", command)
+            demo.launch()
+            run.assert_called_once()
             run.reset_mock()
             native.write_text('{"schemaVersion":2,"reviews":[]}', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "seeded reviews"):
                 demo.launch()
             run.assert_not_called()
+
+    def test_launch_cli_restores_profiles_in_both_modes_unless_explicitly_overridden(self):
+        with patch("demo.check_session"), patch("demo.subprocess.run") as run:
+            for offline in (False, True):
+                for profile in (None, "Lucas Smith"):
+                    args = ["demo.py", "launch"]
+                    if offline:
+                        args.append("--offline")
+                    if profile is not None:
+                        args.extend(["--profile", profile])
+                    with self.subTest(offline=offline, profile=profile), patch.object(sys, "argv", args):
+                        demo.main()
+                        command = run.call_args.args[0]
+                        overrides = [arg for arg in command if arg.startswith("-Dprofile.id=")]
+                        self.assertEqual([] if profile is None else [f"-Dprofile.id={profile}"], overrides)
+                        self.assertIn("-Dreviews.synthetic=true", command)
+                        self.assertEqual(offline, "--offline" in command)
+                        self.assertEqual(offline, "-Dcatalogue.path=scripts/fixtures/catalogue-2026-27.tsv" in command)
 
     def test_full_offline_catalogue_matches_pinned_inventory(self):
         with gzip.open(demo.SNAPSHOT, "rt", encoding="utf-8") as file:

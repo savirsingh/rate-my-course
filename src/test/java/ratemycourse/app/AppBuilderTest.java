@@ -43,12 +43,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class AppBuilderTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void configuredShellAndComparisonReflectTheSyntheticFlag(boolean synthetic) throws Exception {
+    void configuredShellSeparatesNormalAndSyntheticProfilesAndLabels(boolean synthetic, @TempDir Path directory) throws Exception {
+        String previousReviews = System.setProperty("reviews.path", directory.resolve("reviews.json").toString());
+        String previousSaved = System.setProperty("savedcourses.path", directory.resolve("profiles.json").toString());
         String previousFlag = System.setProperty("reviews.synthetic", Boolean.toString(synthetic));
         String previousMode = System.setProperty("catalogue.mode", "demo");
         try {
             ViewManager shell = open(AppBuilder.configured());
             try {
+                selectProfile(shell, "Lucas");
+                assertFalse(Files.exists(directory.resolve("profiles.json")), "The configured saved-course file belongs to UC4");
                 onEdt(() -> {
                     String demo = "Synthetic demonstration reviews";
                     String source = synthetic ? demo : "Locally saved reviews";
@@ -62,7 +66,21 @@ class AppBuilderTest {
             } finally {
                 close(shell);
             }
+            System.setProperty("reviews.synthetic", Boolean.toString(!synthetic));
+            ViewManager other = open(AppBuilder.configured());
+            try {
+                onEdt(() -> {
+                    JComboBox<?> dropdown = children(other, JComboBox.class).get(0);
+                    assertEquals(1, dropdown.getItemCount());
+                    assertEquals("demo-profile", dropdown.getSelectedItem());
+                    return null;
+                });
+            } finally {
+                close(other);
+            }
         } finally {
+            restoreProperty("reviews.path", previousReviews);
+            restoreProperty("savedcourses.path", previousSaved);
             restoreProperty("reviews.synthetic", previousFlag);
             restoreProperty("catalogue.mode", previousMode);
         }
@@ -130,6 +148,7 @@ class AppBuilderTest {
         }
         Path file = directory.resolve("reviews.json");
         String oldCatalog = System.setProperty("catalogue.path", catalog.toString());
+        String oldSaved = System.setProperty("savedcourses.path", directory.resolve("saved.json").toString());
         String oldReviews = System.setProperty("reviews.path", file.toString());
         try {
             ViewManager shell = open(AppBuilder.configured());
@@ -180,6 +199,7 @@ class AppBuilderTest {
         } finally {
             restoreProperty("catalogue.path", oldCatalog);
             restoreProperty("reviews.path", oldReviews);
+            restoreProperty("savedcourses.path", oldSaved);
         }
     }
 
@@ -405,6 +425,7 @@ class AppBuilderTest {
             button(shell, "Use profile").doClick(0);
             return null;
         });
+        awaitUi(() -> button(shell, "Use profile").isEnabled() && CourseFlowDriver.label(shell, "Active profile: " + profile));
     }
 
     private static void awaitStats(CompareCoursesView compare, int count, String enjoyment, String difficulty, String workload)
