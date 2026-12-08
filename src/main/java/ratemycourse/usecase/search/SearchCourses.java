@@ -1,9 +1,10 @@
 package ratemycourse.usecase.search;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -33,9 +34,13 @@ public final class SearchCourses implements SearchInputBoundary {
                     request));
             return;
         }
+        if (request.isTitleOnly() && request.searchText().isEmpty()) {
+            presenter.present(SearchResponse.failure("Enter a word or phrase after the title: prefix.", request));
+            return;
+        }
         try {
             if (request.getDepartment().isEmpty() && request.getYear() == 0
-                    && !looksLikeCode(request.getQuery())) {
+                    && !request.isTitleOnly() && !looksLikeCode(request.getQuery())) {
                 CourseSearchPage page = catalog.search(request.getQuery(), request.getPage(), request.getPageSize());
                 List<CourseData> courses = page.courses.stream().map(CourseData::new).collect(Collectors.toList());
                 response = SearchResponse.success(courses, page.total, request);
@@ -53,7 +58,7 @@ public final class SearchCourses implements SearchInputBoundary {
 
     private SearchResponse filteredPage(SearchRequest request) throws DataAccessException {
         // The API has no subject/year parameters. Narrow its query first, then apply these local filters.
-        if (request.getPage() == 1 || cached == null || !cached.matches(request)) {
+        if (request.isNewSearch() || cached == null || !cached.matches(request)) {
             cached = new FilteredResult(request, matchingCourses(catalog, request, Integer.MAX_VALUE));
         }
         long offset = ((long) request.getPage() - 1) * request.getPageSize();
@@ -65,9 +70,13 @@ public final class SearchCourses implements SearchInputBoundary {
     /** A picker can stop once it has enough code-prefix hits. UC1 needs the complete total before paginating. */
     static List<CourseData> matchingCourses(CourseSearchCatalog catalog, SearchRequest request, int prefixLimit)
             throws DataAccessException {
-        String prefix = request.getQuery().toUpperCase(java.util.Locale.ROOT);
-        int prefixMatches = 0;
-        String query = request.getQuery();
+        String term = request.searchText();
+        String prefix = term.toUpperCase(Locale.ROOT);
+        boolean titleOnly = request.isTitleOnly();
+        boolean numericCode = !titleOnly && term.matches("[a-z]{2,5}[0-9]{1,3}([a-z][0-9]?)?");
+        boolean departmentFound = false;
+        List<CourseData> codeMatches = new ArrayList<>();
+        String query = term;
         if (query.isEmpty()) {
             query = request.getDepartment() + (request.getYear() == 0 ? "" : request.getYear());
         }
@@ -88,18 +97,22 @@ public final class SearchCourses implements SearchInputBoundary {
                     throw new DataAccessException("The catalog returned duplicate courses. Please retry.");
                 }
                 CourseData data = new CourseData(course);
-                if ((request.getDepartment().isEmpty()
-                        || data.getDepartment().equalsIgnoreCase(request.getDepartment()))
-                        && (request.getYear() == 0 || data.getYear() == request.getYear())) {
+                boolean sameDepartment = !prefix.isEmpty() && data.getDepartment().equals(prefix);
+                // Determine intent from the catalogue, even when a conflicting filter excludes every department row.
+                departmentFound |= sameDepartment;
+                if (request.includes(data) && (!titleOnly || SearchRequest.normalize(data.getName()).contains(term))) {
                     matches.add(data);
-                    if (course.code.startsWith(prefix)) {
-                        prefixMatches++;
+                    if (numericCode ? course.code.startsWith(prefix) : sameDepartment) {
+                        codeMatches.add(data);
                     }
                 }
             }
             loaded += page.courses.size();
             pageNumber++;
-        } while (loaded < expectedTotal && prefixMatches < prefixLimit);
+        } while (loaded < expectedTotal && (titleOnly ? matches.size() : codeMatches.size()) < prefixLimit);
+        if (!titleOnly && (departmentFound || term.matches("[a-z]{2,5}[0-9]{1,2}"))) {
+            matches = codeMatches;
+        }
         if (looksLikeCode(request.getQuery())) {
             matches.sort(Comparator.comparingInt((CourseData course) -> rank(course.getCode(), prefix))
                     .thenComparing(CourseData::getCode));
@@ -115,7 +128,7 @@ public final class SearchCourses implements SearchInputBoundary {
     }
 
     static boolean looksLikeCode(String query) {
-        return query.matches("[a-z]{1,5}([0-9]{1,3}([a-z][0-9]?)?)?");
+        return query.matches("[a-z]{2,5}([0-9]{1,3}([a-z][0-9]?)?)?");
     }
 
     private static final class FilteredResult {

@@ -6,6 +6,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.HierarchyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.List;
@@ -22,6 +23,7 @@ import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingWorker;
 import javax.swing.Timer;
+import javax.swing.ToolTipManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import ratemycourse.usecase.gateway.DataAccessException;
@@ -55,7 +57,9 @@ final class CoursePicker {
             return;
         }
         debounce.setRepeats(false);
-        field.setToolTipText("Type a course code or title. Use the arrow keys and Enter to choose.");
+        field.getAccessibleContext().setAccessibleDescription("Type a course code or title. Use the arrow keys and Enter to choose.");
+        // The suggestion already displays both lines. A renderer tooltip can outlive the popup on Enter.
+        ToolTipManager.sharedInstance().unregisterComponent(choices);
         choices.setCellRenderer(new CourseListRenderer<>(CourseData::getCode, CourseData::getName));
         choices.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         choices.setFocusable(false);
@@ -63,7 +67,9 @@ final class CoursePicker {
         choices.addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent event) {
-                if (choices.getSelectedIndex() >= 0) {
+                int index = choices.locationToIndex(event.getPoint());
+                if (index >= 0 && choices.getCellBounds(index, index).contains(event.getPoint())) {
+                    choices.setSelectedIndex(index);
                     accept();
                 }
             }
@@ -83,10 +89,10 @@ final class CoursePicker {
             public void focusLost(FocusEvent event) {
                 dismiss();
             }
-
-            @Override
-            public void focusGained(FocusEvent event) {
-                changed();
+        });
+        field.addHierarchyListener(event -> {
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && !field.isShowing()) {
+                dismiss();
             }
         });
         bind(KeyEvent.VK_DOWN, "Next course", () -> move(1));
@@ -134,7 +140,7 @@ final class CoursePicker {
         dismiss();
     }
 
-    private void dismiss() {
+    void dismiss() {
         revision++;
         debounce.stop();
         if (request != null) {

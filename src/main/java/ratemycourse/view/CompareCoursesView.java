@@ -107,6 +107,8 @@ public final class CompareCoursesView extends JPanel {
     }
 
     private void compare(String firstCode, String secondCode) {
+        firstPicker.dismiss();
+        secondPicker.dismiss();
         long request = generation;
         lastFirstCode = firstCode;
         lastSecondCode = secondCode;

@@ -53,8 +53,8 @@ class SavedCoursesIntegrationTest {
             awaitUi(() -> list(search).getModel().getSize() == 8 && button(search, "Search").isEnabled());
             edt(() -> {
                 list(search).setSelectedIndex(0);
-            assertTrue(button(search, "Save selected course").isEnabled());
-                button(search, "Save selected course").doClick(0);
+            assertTrue(button(search, "Save course").isEnabled());
+                button(search, "Save course").doClick(0);
                 return null;
             });
             SavedCoursesView saved = child(shell, SavedCoursesView.class);
@@ -388,8 +388,8 @@ class SavedCoursesIntegrationTest {
             navigate(shell, "Find courses");
             edt(() -> {
                 list(search).setSelectedIndex(0);
-                assertTrue(button(search, "Save selected course").isEnabled());
-                button(search, "Save selected course").doClick(0);
+                assertTrue(button(search, "Save course").isEnabled());
+                button(search, "Save course").doClick(0);
                 return null;
             });
             release.countDown();
@@ -460,7 +460,7 @@ class SavedCoursesIntegrationTest {
 
     private static void removeSelected(SavedCoursesView view) throws Exception {
         edt(() -> {
-            button(view, "Remove selected course").doClick(0);
+            button(view, "Remove course").doClick(0);
             return null;
         });
     }
