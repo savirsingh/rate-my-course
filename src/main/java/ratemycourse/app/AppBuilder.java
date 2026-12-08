@@ -147,10 +147,15 @@ public final class AppBuilder {
                 new SavedCoursesInteractor(savedCourses, lookupCatalog, savedPresenter), activeProfile,
                 savedPresenter::unexpectedFailure);
         CourseSelection selection = new CourseSelection(searchCatalog);
+        ReviewDetailsRepository details = reviews instanceof ReviewDetailsRepository ? (ReviewDetailsRepository) reviews : code -> {
+            throw new DataAccessException("This review source supplies ratings only.");
+        };
+        InspectReviews inspect = new InspectReviewsInteractor(details);
 
         CompareCoursesViewModel compareModel = new CompareCoursesViewModel(reviewLabel);
         CompareCoursesController compare = comparisonController(lookupCatalog, reviews, compareModel);
-        CompareCoursesView comparison = new CompareCoursesView(compare, compareModel, catalogLabel, selection);
+        CompareCoursesView comparison = new CompareCoursesView(compare, compareModel, catalogLabel, selection,
+                inspector(inspect, ReviewInspector.Mode.LIST_ONLY), inspector(inspect, ReviewInspector.Mode.LIST_ONLY));
         SubmitReviewViewModel reviewModel = new SubmitReviewViewModel();
         SubmitReviewPresenter reviewPresenter = new SubmitReviewPresenter(reviewModel);
         SubmitReviewController reviewController = new SubmitReviewController(
@@ -164,12 +169,8 @@ public final class AppBuilder {
             navigation.navigateTo(Screen.SUBMIT_REVIEW);
             submission.startFrom(code);
         };
-        ReviewDetailsRepository details = reviews instanceof ReviewDetailsRepository ? (ReviewDetailsRepository) reviews : code -> {
-            throw new DataAccessException("This review source supplies ratings only.");
-        };
-        InspectReviews inspect = new InspectReviewsInteractor(details);
-        ReviewInspector savedReviews = inspector(inspect);
-        ReviewInspector searchReviews = inspector(inspect);
+        ReviewInspector savedReviews = inspector(inspect, ReviewInspector.Mode.WITH_SUMMARY);
+        ReviewInspector searchReviews = inspector(inspect, ReviewInspector.Mode.WITH_SUMMARY);
         SavedCoursesView savedView = new SavedCoursesView(savedController, savedModel, activeProfile.getId(), selection,
                 new CourseInspectorActions(startComparison, startReview), savedReviews);
         SearchViewModel searchModel = new SearchViewModel();
@@ -212,9 +213,9 @@ public final class AppBuilder {
         return views;
     }
 
-    private static ReviewInspector inspector(InspectReviews inspect) {
+    private static ReviewInspector inspector(InspectReviews inspect, ReviewInspector.Mode mode) {
         ReviewsViewModel model = new ReviewsViewModel();
-        return new ReviewInspector(new ReviewsController(inspect, model, ForkJoinPool.commonPool()), model);
+        return new ReviewInspector(new ReviewsController(inspect, model, ForkJoinPool.commonPool()), model, mode);
     }
 
     static CompareCoursesController comparisonController(CourseCatalog catalog, ReviewRepository reviews,
