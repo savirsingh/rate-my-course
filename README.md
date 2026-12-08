@@ -33,10 +33,15 @@ mvn -q compile exec:java "-Dexec.mainClass=ratemycourse.app.Main"
 
 Add `"-Dcatalogue.mode=demo"` to use the eight-course offline catalog. This launch stores submitted reviews in `reviews.json` in its working directory. Set `"-Dreviews.path=path/to/reviews.json"` to select another file.
 
-In **Find courses**, enter a department such as `MAT` for its courses, `MAT2` for its 200-level codes, or
-`CSC207` for matching course codes first. Search for a title with words such as `software design`. Use `title:mat`
-to find the text “mat” in course titles, including titles outside the Mathematics department. The optional subject
-and level filters apply to all of these searches. [Desktop checks and screenshots](docs/FINAL_UI_POLISH.md)
+### Find courses
+
+Search recognizes departments from catalogue course codes and ignores capitalization. Enter `MAT` or `mat`
+for Mathematics courses, `MAT2` for its 200-level courses, or `CSC207` to see matching course codes first.
+
+Enter a phrase such as `software design` for a text search. Use `title:<text>` to search course titles only.
+For example, `title:mat` finds titles containing “mat” across departments. The subject and level filters
+apply to every search, so a `MAT` query with the subject set to `CSC` returns no matches.
+The result count and page controls reflect those filters. [Desktop checks and screenshots](docs/FINAL_UI_POLISH.md)
 
 ### Saved courses (UC4)
 
