@@ -7,6 +7,11 @@ import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.event.KeyEvent;
 import java.util.EnumMap;
+import java.util.concurrent.ExecutionException;
+import javax.swing.SwingWorker;
+import ratemycourse.entity.ProfileDirectory;
+import ratemycourse.usecase.gateway.DataAccessException;
+import ratemycourse.usecase.profile.SelectProfile;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
@@ -33,6 +38,10 @@ public final class ViewManager extends JPanel {
     private final JComboBox<String> profileSelector = DashboardUi.dropdown();
     private final JLabel identity = DashboardUi.text("", Theme.ACTION, Theme.NAVY);
 
+    private final JButton useProfile = DashboardUi.secondary("Use profile");
+    private final JLabel profileMessage = DashboardUi.text("", Theme.LABEL, Theme.WARNING);
+    private final SelectProfile profiles;
+
     public ViewManager(ViewManagerModel model) {
         this(model, new ActiveProfile("demo-profile"));
     }
@@ -42,7 +51,13 @@ public final class ViewManager extends JPanel {
     }
 
     public ViewManager(ViewManagerModel model, ActiveProfile activeProfile, String reviewIndicator) {
+        this(model, activeProfile, reviewIndicator, SelectProfile.IN_MEMORY, "");
+    }
+
+    public ViewManager(ViewManagerModel model, ActiveProfile activeProfile, String reviewIndicator,
+            SelectProfile profiles, String startupMessage) {
         super(new BorderLayout());
+        this.profiles = profiles;
         this.model = model;
         this.activeProfile = activeProfile;
         JPanel shell = new JPanel(new BorderLayout(0, Theme.XS));
@@ -71,11 +86,12 @@ public final class ViewManager extends JPanel {
         profileSelector.getEditor().getEditorComponent().setFont(Theme.BODY);
         refreshProfiles();
         profile.add(profileSelector);
-        JButton useProfile = DashboardUi.secondary("Use profile");
         useProfile.addActionListener(event -> useSelectedProfile());
         profile.add(useProfile);
         bar.add(profile, BorderLayout.EAST);
         shell.add(bar, BorderLayout.NORTH);
+        shell.add(profileMessage, BorderLayout.CENTER);
+        showProfileMessage(startupMessage);
         shell.add(navigation, BorderLayout.SOUTH);
         add(shell, BorderLayout.NORTH);
         add(cards, BorderLayout.CENTER);
@@ -85,9 +101,50 @@ public final class ViewManager extends JPanel {
 
     private void useSelectedProfile() {
         Object selected = profileSelector.getEditor().getItem();
-        if (selected != null && !selected.toString().isBlank()) {
-            activeProfile.selectOrCreate(selected.toString());
+        if (selected == null || selected.toString().isBlank()) {
+            return;
         }
+        String name = selected.toString();
+        setSwitching(true);
+        ProfileDirectory previous = activeProfile.snapshot();
+        new SwingWorker<ProfileDirectory, Void>() {
+            @Override
+            protected ProfileDirectory doInBackground() throws DataAccessException {
+                return profiles.select(previous, name);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    activeProfile.apply(get());
+                    showProfileMessage("");
+                } catch (ExecutionException ex) {
+                    Throwable cause = ex.getCause();
+                    showProfileMessage(cause instanceof DataAccessException || cause instanceof IllegalArgumentException
+                            ? cause.getMessage() : "Profile selection failed. Please try again.");
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    showProfileMessage("Profile selection was interrupted.");
+                } finally {
+                    refreshProfiles();
+                    setSwitching(false);
+                }
+            }
+        }.execute();
+    }
+
+    private void setSwitching(boolean busy) {
+        useProfile.setEnabled(!busy);
+        profileSelector.setEnabled(!busy);
+        if (busy) {
+            showProfileMessage("Switching profile…");
+        }
+        cards.setVisible(!busy);
+    }
+
+    private void showProfileMessage(String message) {
+        profileMessage.setText(message);
+        profileMessage.setVisible(!message.isEmpty());
     }
 
     private void refreshProfiles() {

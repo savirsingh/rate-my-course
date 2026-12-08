@@ -21,10 +21,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import ratemycourse.entity.Review;
 import ratemycourse.entity.ReviewDetails;
+import ratemycourse.usecase.gateway.ProfileNameSource;
 import ratemycourse.usecase.gateway.ReviewDetailsRepository;
 import ratemycourse.usecase.gateway.DataAccessException;
 import ratemycourse.usecase.gateway.ReviewRepository;
@@ -32,7 +35,8 @@ import ratemycourse.usecase.gateway.ReviewSubmissionRepository;
 import ratemycourse.usecase.submitreview.SubmitReviewInputData;
 
 /** Stores full UC2 submissions and projects their ratings for UC3. Each operation reads fresh data. */
-public final class JsonReviewRepository implements ReviewRepository, ReviewSubmissionRepository, ReviewDetailsRepository {
+public final class JsonReviewRepository implements ReviewRepository, ReviewSubmissionRepository,
+        ReviewDetailsRepository, ProfileNameSource {
     private static final Gson JSON = new GsonBuilder().setStrictness(Strictness.STRICT).setPrettyPrinting().create();
     private static final Pattern COURSE_CODE = Pattern.compile("[a-zA-Z]{2,5}[0-9]{3}[a-zA-Z][0-9]?");
     private static final Map<String, JsonToken> FIELDS = Map.of("courseCode", JsonToken.STRING, "term", JsonToken.STRING,
@@ -44,6 +48,12 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
 
     public JsonReviewRepository(Path path) {
         this.path = path.toAbsolutePath().normalize();
+    }
+
+    @Override
+    public Set<String> profileNames() throws DataAccessException {
+        return readReviews(storagePath()).reviews.stream().map(row -> row.profileId)
+                .filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
     }
 
     @Override

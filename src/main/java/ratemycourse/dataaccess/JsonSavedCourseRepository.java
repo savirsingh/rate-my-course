@@ -18,8 +18,10 @@ import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import ratemycourse.entity.SavedCourseList;
 import ratemycourse.usecase.gateway.DataAccessException;
+import ratemycourse.usecase.gateway.ProfileNameSource;
 import ratemycourse.usecase.gateway.SavedCourseRepository;
 
 /**
@@ -37,7 +39,7 @@ import ratemycourse.usecase.gateway.SavedCourseRepository;
  * a partially written document. Unsupported atomic moves fail without a weaker fallback. Atomic visibility on a
  * supporting filesystem does not guarantee survival of a crash or power loss because no fsync is performed.
  */
-public final class JsonSavedCourseRepository implements SavedCourseRepository {
+public final class JsonSavedCourseRepository implements SavedCourseRepository, ProfileNameSource {
     private static final Gson JSON = new GsonBuilder().setStrictness(Strictness.STRICT).setPrettyPrinting().create();
     private final Path path;
     private final AtomicReplacement replacement;
@@ -80,6 +82,11 @@ public final class JsonSavedCourseRepository implements SavedCourseRepository {
          * @throws IOException if replacement fails, including when atomic moves are unsupported
          */
         void replace(Path source, Path target) throws IOException;
+    }
+
+    @Override
+    public synchronized Set<String> profileNames() throws DataAccessException {
+        return Set.copyOf(readProfiles().keySet());
     }
 
     /**

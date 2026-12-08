@@ -2,37 +2,42 @@ package ratemycourse.profile;
 
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
-import java.util.LinkedHashSet;
 import java.util.Set;
-import ratemycourse.entity.SavedCourseList;
+import ratemycourse.entity.ProfileDirectory;
 
-/** One observable, local demo-profile selection shared by UC2 and UC4. */
+/** Observable profile selection shared by review submission and saved courses. */
 public final class ActiveProfile {
     private final PropertyChangeSupport changes = new PropertyChangeSupport(this);
-    private final Set<String> profiles = new LinkedHashSet<>();
-    private volatile String id;
+    private volatile ProfileDirectory directory;
 
     public ActiveProfile(String initialId) {
-        String selected = SavedCourseList.normalizeProfileId(initialId);
-        profiles.add("demo-profile");
-        profiles.add(selected);
-        id = selected;
+        this(ProfileDirectory.initial().merge(Set.of(), ProfileDirectory.selectableName(initialId)));
+    }
+
+    public ActiveProfile(ProfileDirectory initial) {
+        directory = initial;
+    }
+
+    public ProfileDirectory snapshot() {
+        return directory;
     }
 
     public String getId() {
-        return id;
+        return directory.active;
     }
 
-    public synchronized Set<String> getProfiles() {
-        return Set.copyOf(profiles);
+    public Set<String> getProfiles() {
+        return directory.names;
     }
 
     public synchronized void selectOrCreate(String profileId) {
-        String selected = SavedCourseList.normalizeProfileId(profileId);
-        String previous = id;
-        profiles.add(selected);
-        id = selected;
-        changes.firePropertyChange("activeProfile", previous, selected);
+        apply(directory.merge(Set.of(), ProfileDirectory.selectableName(profileId)));
+    }
+
+    public synchronized void apply(ProfileDirectory next) {
+        String previous = directory.active;
+        directory = next;
+        changes.firePropertyChange("activeProfile", previous, next.active);
     }
 
     public void addListener(PropertyChangeListener listener) {

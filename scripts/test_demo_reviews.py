@@ -153,7 +153,9 @@ class GeneratorTest(unittest.TestCase):
             command = run.call_args.args[0]
             self.assertIn("-Dcatalogue.path=scripts/fixtures/catalogue-2026-27.tsv", command)
             self.assertIn("-Dreviews.synthetic=true", command)
-            self.assertIn("-Dprofile.id=demo-profile", command)
+            self.assertFalse(any(arg.startswith("-Dprofile.id=") for arg in command))
+            demo.launch(profile="Lucas")
+            self.assertIn("-Dprofile.id=Lucas", run.call_args.args[0])
             run.reset_mock()
             native.write_text('{"schemaVersion":2,"reviews":[]}', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "seeded reviews"):

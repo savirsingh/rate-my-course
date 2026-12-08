@@ -41,6 +41,11 @@ build/
 /saved-courses.json
 /.saved-courses-*.tmp
 /saved-courses.json.lock
+/profiles.json
+/profiles.json.lock
+/.profiles-*.tmp
+/demo-profiles.json
+/demo-profiles.json.lock
 
 ### Local review storage ###
 reviews.json

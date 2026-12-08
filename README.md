@@ -43,11 +43,13 @@ catalog outage leaves its reference visible and removable. Storage failures show
 that list is a previous snapshot until Refresh succeeds. Runtime data is ignored by Git.
 
 Use `"-Dsavedcourses.path=path/to/saved.json"` to select another file; its parent directory must already exist.
-UC4 uses the provisional demo profile `demo-profile`, configurable with `"-Dprofile.id=Alice"`. IDs are case-sensitive,
-with surrounding whitespace removed. Reusing a file with another ID loads that profile's separate list.
-The shared application toolbar lets you choose a profile or type a new name and click **Use profile**. It starts at `demo-profile` unless
-`-Dprofile.id=Alice` selects another initial profile. Reviews are attributed to the active profile, and saved courses are
-isolated by profile. UC3 aggregates all submitted reviews across profiles. This is a local demo selector, not sign-in.
+Choose a profile or enter a new name in the toolbar and click **Use profile**. Names are case-sensitive and surrounding
+whitespace is trimmed. The app remembers the name immediately, even for an empty profile. On launch it restores the
+last selection. A fresh session starts at `demo-profile`, and `"-Dprofile.id=Alice"` explicitly selects Alice.
+Existing names are recovered from saved-course owners and attributed reviews. The 240 seeded reviewer IDs are reserved.
+The app keeps this list in `profiles.json` beside the configured review file (beside the saved-course file if only its
+path is configured). The synthetic demo has its own `demo-profiles.json` in its presentation directory.
+Each profile has its own saved courses. UC3 aggregates reviews across profiles.
 Existing review files using schema version 1 remain readable; their reviews stay unattributed and continue contributing
 to UC3 statistics. The first accepted submission migrates the file to version 2 without assigning those reviews to a
 profile. One profile can submit one review per normalized course and term.

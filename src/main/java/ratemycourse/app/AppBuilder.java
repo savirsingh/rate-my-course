@@ -1,6 +1,7 @@
 package ratemycourse.app;
 
 import java.net.URI;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.concurrent.ForkJoinPool;
 import ratemycourse.interfaceadapter.inspectreviews.ReviewsController;
@@ -15,10 +16,12 @@ import ratemycourse.view.ReviewInspector;
 import java.nio.file.Path;
 import javax.swing.SwingUtilities;
 import ratemycourse.dataaccess.HttpCourseCatalog;
+import ratemycourse.dataaccess.JsonProfileRepository;
 import ratemycourse.dataaccess.JsonReviewRepository;
 import ratemycourse.dataaccess.JsonSavedCourseRepository;
 import ratemycourse.dataaccess.InMemorySavedCourseRepository;
 import ratemycourse.dataaccess.TsvCourseCatalogue;
+import ratemycourse.entity.ProfileDirectory;
 import ratemycourse.interfaceadapter.ViewManagerModel;
 import ratemycourse.interfaceadapter.ViewManagerModel.Screen;
 import ratemycourse.interfaceadapter.compare.CompareCoursesController;
@@ -39,6 +42,8 @@ import ratemycourse.usecase.gateway.CourseSearchCatalog;
 import ratemycourse.usecase.gateway.ReviewRepository;
 import ratemycourse.usecase.gateway.ReviewSubmissionRepository;
 import ratemycourse.usecase.gateway.SavedCourseRepository;
+import ratemycourse.usecase.profile.ManageProfiles;
+import ratemycourse.usecase.profile.SelectProfile;
 import ratemycourse.usecase.savedcourses.SavedCoursesInteractor;
 import ratemycourse.usecase.search.SearchCourses;
 import ratemycourse.usecase.submitreview.SubmitReviewInteractor;
@@ -60,17 +65,25 @@ public final class AppBuilder {
     private final String catalogLabel;
     private final String reviewLabel;
     private final SavedCourseRepository savedCourses;
-    private final String demoProfile;
+    private final SelectProfile profiles;
+    private final ManageProfiles.Startup startup;
 
     public AppBuilder(CourseSearchCatalog searchCatalog, CourseCatalog lookupCatalog, String catalogLabel,
             ReviewRepository reviews, String reviewLabel, ReviewSubmissionRepository reviewSubmissions) {
         this(searchCatalog, lookupCatalog, catalogLabel, reviews, reviewLabel, reviewSubmissions,
-                new InMemorySavedCourseRepository(), "demo-profile");
+                new InMemorySavedCourseRepository(), ProfileDirectory.DEFAULT);
     }
 
     public AppBuilder(CourseSearchCatalog searchCatalog, CourseCatalog lookupCatalog, String catalogLabel,
             ReviewRepository reviews, String reviewLabel, ReviewSubmissionRepository reviewSubmissions,
             SavedCourseRepository savedCourses, String demoProfile) {
+        this(searchCatalog, lookupCatalog, catalogLabel, reviews, reviewLabel, reviewSubmissions, savedCourses, SelectProfile.IN_MEMORY,
+                new ManageProfiles.Startup(ProfileDirectory.initial().merge(Set.of(), demoProfile), ""));
+    }
+
+    private AppBuilder(CourseSearchCatalog searchCatalog, CourseCatalog lookupCatalog, String catalogLabel,
+            ReviewRepository reviews, String reviewLabel, ReviewSubmissionRepository reviewSubmissions,
+            SavedCourseRepository savedCourses, SelectProfile profiles, ManageProfiles.Startup startup) {
         this.searchCatalog = searchCatalog;
         this.lookupCatalog = lookupCatalog;
         this.catalogLabel = catalogLabel;
@@ -78,35 +91,55 @@ public final class AppBuilder {
         this.reviewLabel = reviewLabel;
         this.reviewSubmissions = reviewSubmissions;
         this.savedCourses = savedCourses;
-        this.demoProfile = demoProfile;
+        this.profiles = profiles;
+        this.startup = startup;
     }
 
     public static AppBuilder configured() {
         boolean synthetic = Boolean.getBoolean("reviews.synthetic");
         String reviewLabel = synthetic ? SYNTHETIC_REVIEWS : "Locally saved reviews";
         String defaultPath = synthetic ? ".demo-data/2026-27/reviews.json" : "reviews.json";
-        JsonReviewRepository reviewRepository = new JsonReviewRepository(Path.of(System.getProperty("reviews.path", defaultPath)));
+        Path reviewPath = Path.of(System.getProperty("reviews.path", defaultPath));
+        JsonReviewRepository reviewRepository = new JsonReviewRepository(reviewPath);
         String defaultSaved = synthetic ? ".demo-data/2026-27/saved-courses.json" : "saved-courses.json";
-        JsonSavedCourseRepository savedRepository = new JsonSavedCourseRepository(
-                Path.of(System.getProperty("savedcourses.path", defaultSaved)));
-        String profile = System.getProperty("profile.id", "demo-profile");
+        Path savedPath = Path.of(System.getProperty("savedcourses.path", defaultSaved));
+        JsonSavedCourseRepository savedRepository = new JsonSavedCourseRepository(savedPath);
+        Path storage = System.getProperty("reviews.path") == null ? savedPath : reviewPath;
+        Path registry = registryPath(storage, synthetic, reviewPath, savedPath);
+        ManageProfiles profiles = new ManageProfiles(new JsonProfileRepository(registry), savedRepository, reviewRepository);
+        ManageProfiles.Startup startup = profiles.restore(System.getProperty("profile.id"));
         String path = System.getProperty("catalogue.path");
         if (path != null || "demo".equals(System.getProperty("catalogue.mode"))) {
             TsvCourseCatalogue catalog = path == null ? TsvCourseCatalogue.bundledDemo() : TsvCourseCatalogue.fromFile(path);
             String label = path == null ? "Explicit offline demo — eight illustrative records" : "Explicit local TSV catalog";
-            return new AppBuilder(catalog, catalog, label, reviewRepository, reviewLabel, reviewRepository, savedRepository, profile);
+            return new AppBuilder(catalog, catalog, label, reviewRepository, reviewLabel, reviewRepository,
+                    savedRepository, profiles, startup);
         }
         String base = System.getProperty("catalogue.api");
         HttpCourseCatalog catalog = base == null ? new HttpCourseCatalog() : new HttpCourseCatalog(URI.create(base));
         return new AppBuilder(catalog, catalog, "UofT course API", reviewRepository, reviewLabel,
-                reviewRepository, savedRepository, profile);
+                reviewRepository, savedRepository, profiles, startup);
+    }
+
+    // Custom review and saved-course filenames can themselves be "profiles.json" or its lock filename.
+    private static Path registryPath(Path storage, boolean synthetic, Path reviews, Path saved) {
+        Path registry = storage.toAbsolutePath().normalize().resolveSibling(synthetic ? "demo-profiles.json" : "profiles.json");
+        Path reviewFile = reviews.toAbsolutePath().normalize();
+        Path savedFile = saved.toAbsolutePath().normalize();
+        while (registry.equals(reviewFile) || registry.equals(savedFile)
+                || registry.resolveSibling(registry.getFileName() + ".lock").equals(reviewFile)
+                || registry.resolveSibling(registry.getFileName() + ".lock").equals(savedFile)) {
+            registry = registry.resolveSibling("local-" + registry.getFileName());
+        }
+        return registry;
     }
 
     /** Build on the Swing event-dispatch thread. */
     public ViewManager build() {
         ViewManagerModel navigation = new ViewManagerModel();
-        ActiveProfile activeProfile = new ActiveProfile(demoProfile);
-        ViewManager views = new ViewManager(navigation, activeProfile, SYNTHETIC_REVIEWS.equals(reviewLabel) ? reviewLabel : "");
+        ActiveProfile activeProfile = new ActiveProfile(startup.directory);
+        ViewManager views = new ViewManager(navigation, activeProfile, SYNTHETIC_REVIEWS.equals(reviewLabel) ? reviewLabel : "",
+                profiles, startup.message);
         SavedCoursesViewModel savedModel = new SavedCoursesViewModel();
         savedModel.setActiveProfile(activeProfile.getId());
         SavedCoursesPresenter savedPresenter = new SavedCoursesPresenter(savedModel);
@@ -137,7 +170,7 @@ public final class AppBuilder {
         InspectReviews inspect = new InspectReviewsInteractor(details);
         ReviewInspector savedReviews = inspector(inspect);
         ReviewInspector searchReviews = inspector(inspect);
-        SavedCoursesView savedView = new SavedCoursesView(savedController, savedModel, demoProfile, selection,
+        SavedCoursesView savedView = new SavedCoursesView(savedController, savedModel, activeProfile.getId(), selection,
                 new CourseInspectorActions(startComparison, startReview), savedReviews);
         SearchViewModel searchModel = new SearchViewModel();
         SearchCourses search = new SearchCourses(searchCatalog, new SearchPresenter(searchModel));

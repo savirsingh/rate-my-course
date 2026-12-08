@@ -95,6 +95,7 @@ class SavedCoursesIntegrationTest {
     void configuredApplicationPersistsAcrossRebuildsAndSeparatesDemoProfiles() throws Exception {
         Path file = directory.resolve("saved.json");
         String oldMode = System.setProperty("catalogue.mode", "demo");
+        String oldReviews = System.setProperty("reviews.path", directory.resolve("reviews.json").toString());
         String oldPath = System.setProperty("savedcourses.path", file.toString());
         String oldProfile = System.setProperty("profile.id", "Alice");
         String oldCatalog = System.getProperty("catalogue.path");
@@ -108,11 +109,18 @@ class SavedCoursesIntegrationTest {
                 awaitReady(saved, "No saved courses.");
                 save(saved, "CSC207H1");
                 awaitReady(saved, "Saved CSC207H1.");
+                selectProfile(first, "Lucas");
             } finally {
                 close(first);
             }
+            System.clearProperty("profile.id");
             ViewManager restarted = open(AppBuilder.configured());
             try {
+                assertTrue(edt(() -> CourseFlowDriver.label(restarted, "Active profile: Lucas")));
+                javax.swing.JComboBox<?> dropdown = edt(() -> child(restarted, javax.swing.JComboBox.class));
+                assertEquals(3, edt(dropdown::getItemCount));
+                navigate(restarted, "Saved courses");
+                awaitReady(child(restarted, SavedCoursesView.class), "No saved courses.");
                 selectProfile(restarted, "Alice");
                 navigate(restarted, "Saved courses");
                 SavedCoursesView saved = child(restarted, SavedCoursesView.class);
@@ -124,7 +132,7 @@ class SavedCoursesIntegrationTest {
             System.setProperty("profile.id", "Bob");
             ViewManager other = open(AppBuilder.configured());
             try {
-                selectProfile(other, "Bob");
+                assertTrue(edt(() -> CourseFlowDriver.label(other, "Active profile: Bob")));
                 navigate(other, "Saved courses");
                 SavedCoursesView saved = child(other, SavedCoursesView.class);
                 awaitReady(saved, "No saved courses.");
@@ -145,6 +153,7 @@ class SavedCoursesIntegrationTest {
             restore("catalogue.mode", oldMode);
             restore("catalogue.path", oldCatalog);
             restore("savedcourses.path", oldPath);
+            restore("reviews.path", oldReviews);
             restore("profile.id", oldProfile);
         }
     }
@@ -462,6 +471,7 @@ class SavedCoursesIntegrationTest {
             button(shell, "Use profile").doClick(0);
             return null;
         });
+        awaitUi(() -> button(shell, "Use profile").isEnabled() && CourseFlowDriver.label(shell, "Active profile: " + profile));
     }
 
     private static void navigate(ViewManager shell, String name) throws Exception {
