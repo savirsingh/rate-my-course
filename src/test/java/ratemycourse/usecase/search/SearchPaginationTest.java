@@ -61,6 +61,8 @@ class SearchPaginationTest {
         assertEquals(2, output.get().getTotal());
         search.execute(new SearchRequest("", "CSC", 2, 2, 1));
         assertEquals("CSC209H1", output.get().getCourses().get(0).getCode());
+        search.execute(new SearchRequest("", "CSC", 2, 2, 1).withPage(1));
+        assertEquals("CSC207H1", output.get().getCourses().get(0).getCode());
         assertEquals(1, calls.get());
     }
 

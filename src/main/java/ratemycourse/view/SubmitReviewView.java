@@ -148,6 +148,7 @@ public final class SubmitReviewView extends JPanel {
     }
 
     private void submitReview() {
+        picker.dismiss();
         String code = courseCode.getText();
         String selectedTerm = semester.getSelectedIndex() > 0 && year.getSelectedIndex() > 0
                 ? selected(semester) + " " + selected(year) : "";

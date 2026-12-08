@@ -33,12 +33,22 @@ mvn -q compile exec:java "-Dexec.mainClass=ratemycourse.app.Main"
 
 Add `"-Dcatalogue.mode=demo"` to use the eight-course offline catalog. This launch stores submitted reviews in `reviews.json` in its working directory. Set `"-Dreviews.path=path/to/reviews.json"` to select another file.
 
+### Find courses
+
+Search recognizes departments from catalogue course codes and ignores capitalization. Enter `MAT` or `mat`
+for Mathematics courses, `MAT2` for its 200-level courses, or `CSC207` to see matching course codes first.
+
+Enter a phrase such as `software design` for a text search. Use `title:<text>` to search course titles only.
+For example, `title:mat` finds titles containing “mat” across departments. The subject and level filters
+apply to every search, so a `MAT` query with the subject set to `CSC` returns no matches.
+The result count and page controls reflect those filters. [Desktop checks and screenshots](docs/FINAL_UI_POLISH.md)
+
 ### Saved courses (UC4)
 
-Select a result in **Find courses**, inspect its information, and click **Save selected course**. The application opens
+Select a result in **Find courses**, inspect its information, and click **Save course**. The application opens
 **Saved courses** and confirms the save. You can also enter a full course code there and click **Save course**.
 Select a saved row to inspect its title, faculty, available credits, and official links. **Refresh** reloads the list and
-current metadata; **Remove selected course** removes the selected reference without looking up the course again.
+current metadata; **Remove course** removes the selected reference without looking up the course again.
 
 Saved references persist in `saved-courses.json` in saved order. Duplicates are successful no-ops. A missing course or a
 catalog outage leaves its reference visible and removable. Storage failures show an error and keep the last displayed list;

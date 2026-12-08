@@ -135,7 +135,7 @@ public final class FinalUsabilityWalkthrough {
         ui.await("duplicate rejection", () -> label(ui.submit, "You have already reviewed CSC207H1 for this term."));
         ui.click(ui.shell, "Find courses");
         assertTrue(edt(() -> updatedInspector(ui.search)));
-        ui.click(ui.search, "Save selected course");
+        ui.click(ui.search, "Save course");
         ui.select(ui.saved, "CSC207H1");
         ui.await("saved-course inspector", () -> updatedInspector(ui.saved));
         ui.startCompare(ui.saved);

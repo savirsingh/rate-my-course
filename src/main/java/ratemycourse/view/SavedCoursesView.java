@@ -38,7 +38,7 @@ public final class SavedCoursesView extends JPanel {
     private final JTextField courseCode = DashboardUi.input(12);
     private final JButton save = DashboardUi.primary("Save course");
     private final JButton refresh = DashboardUi.secondary("Refresh");
-    private final JButton remove = DashboardUi.destructive("Remove selected course");
+    private final JButton remove = DashboardUi.destructive("Remove course");
     private final JLabel status = DashboardUi.status("Saved courses status");
     private final JLabel profileLabel = DashboardUi.text("", Theme.ACTION, Theme.PAPER);
     private final DefaultListModel<Row> rows = new DefaultListModel<>();
@@ -147,12 +147,7 @@ public final class SavedCoursesView extends JPanel {
         }
         inspector.add(DashboardUi.scroll(selection), "selection");
         card.add(inspector, BorderLayout.CENTER);
-        JPanel actions = DashboardUi.panel(new BorderLayout(Theme.XS, 0));
-        actions.add(remove, BorderLayout.WEST);
-        if (shortcuts != null) {
-            actions.add(shortcuts, BorderLayout.CENTER);
-        }
-        card.add(actions, BorderLayout.SOUTH);
+        card.add(shortcuts == null ? DashboardUi.adaptiveActions(remove) : shortcuts.withPrimary(remove), BorderLayout.SOUTH);
         return card;
     }
 
@@ -188,6 +183,7 @@ public final class SavedCoursesView extends JPanel {
         if (profileId.equals(controller.getActiveProfileId())) {
             courseCode.setText(code);
         }
+        picker.dismiss();
         run("Saving course...", () -> {
             try {
                 controller.save(picker.resolve(code), profileId);

@@ -3,6 +3,7 @@ package ratemycourse.view;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Rectangle;
+import javax.swing.BorderFactory;
 import javax.swing.JPanel;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
@@ -13,6 +14,7 @@ final class CourseInspectorBody extends JPanel implements Scrollable {
     CourseInspectorBody() {
         super(new BorderLayout(0, Theme.SM));
         setOpaque(false);
+        setBorder(BorderFactory.createEmptyBorder(0, 0, Theme.MD, Theme.MD));
     }
 
     @Override

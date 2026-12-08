@@ -3,6 +3,7 @@ package ratemycourse.view.theme;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Container;
 import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
@@ -132,7 +133,7 @@ public final class DashboardUi {
 
     public static JTextField searchField(int columns) {
         JTextField field = input(columns);
-        field.setToolTipText("Search by course code or title");
+        field.setToolTipText("Search by code or title. Use title:mat to search only course titles.");
         return field;
     }
 
@@ -274,7 +275,20 @@ public final class DashboardUi {
     }
 
     public static JSplitPane split(JComponent left, JComponent right, double leftWeight) {
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, right);
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, right) {
+            private boolean positioned;
+
+            @Override
+            public void doLayout() {
+                if (!positioned && getWidth() > getDividerSize()) {
+                    positioned = true;
+                    if (getDividerLocation() < 0) {
+                        setDividerLocation(leftWeight);
+                    }
+                }
+                super.doLayout();
+            }
+        };
         split.setUI(new BasicSplitPaneUI() {
             @Override
             public BasicSplitPaneDivider createDefaultDivider() {
@@ -306,6 +320,39 @@ public final class DashboardUi {
         area.setBackground(Theme.PAPER);
         area.getAccessibleContext().setAccessibleName(name);
         return area;
+    }
+
+    /** BorderLayout supplies the footer width before asking for its height. Keep each label at its preferred width. */
+    public static JPanel adaptiveActions(JButton... controls) {
+        JPanel actions = panel(new GridLayout(1, 1, Theme.SM, Theme.XS) {
+            private void fit(Container parent) {
+                int count = parent.getComponentCount();
+                int widest = 0;
+                for (Component control : parent.getComponents()) {
+                    widest = Math.max(widest, control.getPreferredSize().width);
+                }
+                boolean stack = parent.getWidth() > 0 && parent.getWidth() < count * widest + (count - 1) * getHgap();
+                setRows(stack ? 0 : 1);
+            }
+
+            @Override
+            public Dimension preferredLayoutSize(Container parent) {
+                fit(parent);
+                return super.preferredLayoutSize(parent);
+            }
+
+            @Override
+            public void layoutContainer(Container parent) {
+                fit(parent);
+                super.layoutContainer(parent);
+            }
+        });
+        for (JButton control : controls) {
+            if (control.isVisible()) {
+                actions.add(control);
+            }
+        }
+        return actions;
     }
 
     public static JPanel actions(JComponent... controls) {

@@ -19,8 +19,9 @@ public final class CourseSelection {
     }
 
     public List<CourseData> suggestions(String input) throws DataAccessException {
-        String query = new SearchRequest(input, "", 0).getQuery();
-        if (query.isEmpty() || query.length() > 200) {
+        SearchRequest request = new SearchRequest(input, "", 0);
+        String query = request.getQuery();
+        if (request.searchText().isEmpty() || query.length() > 200) {
             return List.of();
         }
         synchronized (cache) {
@@ -29,10 +30,10 @@ public final class CourseSelection {
             }
         }
         List<CourseData> rows;
-        if (SearchCourses.looksLikeCode(query)) {
+        if (request.isTitleOnly() || SearchCourses.looksLikeCode(query)) {
             // A complete code may have an exact hit after other prefix matches on a later page.
             int prefixLimit = query.matches("[a-z]{2,5}[0-9]{3}[a-z][0-9]?") ? Integer.MAX_VALUE : LIMIT;
-            rows = SearchCourses.matchingCourses(catalog, new SearchRequest(query, "", 0), prefixLimit).stream()
+            rows = SearchCourses.matchingCourses(catalog, request, prefixLimit).stream()
                     .limit(LIMIT).collect(Collectors.toUnmodifiableList());
         } else {
             rows = catalog.search(query, 1, LIMIT).courses.stream().map(CourseData::new)

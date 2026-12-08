@@ -31,7 +31,7 @@ public final class RatingIndicator extends JLabel {
 
     /** The number of filled segments represents magnitude, including fractional averages. */
     private static final class Scale implements Icon {
-        private static final int SEGMENT = 20;
+        private static final int SEGMENT = Theme.LG;
         private static final int GAP = 4;
         private final double value;
 

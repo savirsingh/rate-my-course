@@ -40,7 +40,7 @@ public final class CourseBrowser extends JPanel {
     private final JButton retry = DashboardUi.secondary("Retry");
     private final JButton previous = DashboardUi.secondary("Previous");
     private final JButton next = DashboardUi.secondary("Next");
-    private final JButton save = DashboardUi.primary("Save selected course");
+    private final JButton save = DashboardUi.primary("Save course");
     private final JLabel status = DashboardUi.status("Search status");
     private final JLabel pageNumber = DashboardUi.text("", Theme.LABEL, Theme.MUTED);
     private final DefaultListModel<Row> listModel = new DefaultListModel<>();
@@ -92,7 +92,7 @@ public final class CourseBrowser extends JPanel {
         JPanel heading = DashboardUi.panel(new BorderLayout(0, Theme.MD));
         heading.add(DashboardUi.heading("Find courses", "Catalogue  ·  " + catalogueLabel), BorderLayout.NORTH);
         JPanel filters = DashboardUi.card(new GridBagLayout(), Theme.MD);
-        DashboardUi.formItem(filters, DashboardUi.field("Course code or name", query), 0, 3);
+        DashboardUi.formItem(filters, DashboardUi.field("Course code or title (try title:mat)", query), 0, 3);
         DashboardUi.formItem(filters, DashboardUi.field("Optional subject", subject), 1, 1);
         DashboardUi.formItem(filters, DashboardUi.field("Optional level", year), 2, 0);
         DashboardUi.formItem(filters, clear, 3, 0);
@@ -179,12 +179,7 @@ public final class CourseBrowser extends JPanel {
         inspector.add(DashboardUi.state("Select a course", "Choose a result to see its official information."), "empty");
         inspector.add(DashboardUi.scroll(selection), "selection");
         card.add(inspector, BorderLayout.CENTER);
-        JPanel actions = DashboardUi.panel(new BorderLayout(Theme.XS, 0));
-        actions.add(save, BorderLayout.WEST);
-        if (shortcuts != null) {
-            actions.add(shortcuts, BorderLayout.CENTER);
-        }
-        card.add(actions, BorderLayout.SOUTH);
+        card.add(shortcuts == null ? DashboardUi.adaptiveActions(save) : shortcuts.withPrimary(save), BorderLayout.SOUTH);
         return card;
     }
 

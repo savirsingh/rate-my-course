@@ -96,10 +96,43 @@ class CourseSelectionTest {
         search.execute(new SearchRequest("mat", "", 0, 1, 1));
         assertEquals("MAT223H1", output.get().getCourses().get(0).getCode());
         search.execute(new SearchRequest("mat", "", 0, 2, 1));
-        assertEquals("CSC310H1", output.get().getCourses().get(0).getCode());
+        assertEquals(1, output.get().getTotal());
+        assertTrue(output.get().getCourses().isEmpty());
         search.execute(new SearchRequest("mat", "CSC", 0));
+        assertEquals(0, output.get().getTotal());
+        search.execute(new SearchRequest("TITLE: Mat", "CSC", 3));
         assertEquals(1, output.get().getTotal());
         assertEquals("CSC310H1", output.get().getCourses().get(0).getCode());
+    }
+
+    @Test
+    void recognizesDepartmentsFromLaterPagesEvenWhenTheOptionalFilterExcludesThem() {
+        List<Course> first = new ArrayList<>();
+        for (int i = 100; i < 200; i++) {
+            first.add(course("AAA" + i + "H1", "QZX2 materials"));
+        }
+        AtomicInteger reads = new AtomicInteger();
+        AtomicReference<SearchResponse> output = new AtomicReference<>();
+        SearchCourses search = new SearchCourses((query, page, size) -> {
+            assertTrue(List.of("qzx", "qzx2", "materials").contains(query));
+            reads.incrementAndGet();
+            return new CourseSearchPage(page == 1 ? first : List.of(course("QZX201H1", "Materials")), 101, page, size);
+        }, output::set);
+        for (String query : List.of("QZX", "qzx2")) {
+            search.execute(new SearchRequest(query, "", 0, 1, 1));
+            assertEquals(1, output.get().getTotal());
+            assertEquals("QZX201H1", output.get().getCourses().get(0).getCode());
+            int initialReads = reads.get();
+            search.execute(new SearchRequest(query, "", 0, 2, 1));
+            assertTrue(output.get().getCourses().isEmpty());
+            assertEquals(initialReads, reads.get());
+        }
+        search.execute(new SearchRequest("qzx", "AAA", 0));
+        assertEquals(0, output.get().getTotal());
+        search.execute(new SearchRequest("Title:QZX", "AAA", 1));
+        assertEquals(100, output.get().getTotal());
+        search.execute(new SearchRequest("materials", "QZX", 2));
+        assertEquals(1, output.get().getTotal());
     }
 
     private static Course course(String code, String title) {

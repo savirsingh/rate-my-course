@@ -49,7 +49,7 @@ public final class SavedCoursesCapture {
             });
             capture(shell, output.resolve("uc4-search-save.png"));
             edt(() -> {
-                button(search, "Save selected course").doClick(0);
+                button(search, "Save course").doClick(0);
                 return null;
             });
             SavedCoursesView view = children(shell, SavedCoursesView.class).get(0);
