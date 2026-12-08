@@ -40,13 +40,26 @@ validates the entire version-1 document and atomically replaces it after a mutat
 multiple application processes or sync services are outside that guarantee. This integration does not change its schema,
 locking guarantees, or error behavior. Default runtime files and temporary siblings are ignored by Git.
 
-### Shared demo profiles
+### Persistent local profiles
 
-`ActiveProfile` is the single local demo identity assembled by `AppBuilder` and displayed in the shared toolbar. It starts at
-`-Dprofile.id` when configured, otherwise `demo-profile`. The editable selector can choose an existing name or create one by
-typing a name and clicking **Use profile**. Names are stripped and remain case-sensitive. This is a local demo choice, not authentication. UC2 snapshots the
-author before background submission. UC4 scopes every operation to the same active profile, clears the old list on a switch,
-ignores stale results and reloads. UC3 continues aggregating reviews across all profiles, including unattributed legacy rows.
+At startup, `AppBuilder` asks `ManageProfiles` to restore the directory before constructing the Swing window.
+A valid explicit `profile.id` takes precedence over the stored `lastActiveProfile`. A fresh directory starts at
+`demo-profile`. Both Python demo launch modes set `profile.id` only when the caller supplies `--profile`.
+
+`ManageProfiles` reads saved-course owners and attributed review authors through the `ProfileNameSource` gateway.
+It merges recovered names with the registry. `ProfileDirectory` trims names, preserves case, and reserves exactly
+`demo-reviewer-001` through `demo-reviewer-240`. Those reviews still contribute to course statistics. If one legacy
+source is unreadable, recovery continues with the other source and the toolbar displays the error.
+
+`JsonProfileRepository` implements the `ProfileRepository` gateway. Its version-1 JSON contains a `profiles` array
+and a `lastActiveProfile` string. Normal storage defaults to `profiles.json` in the working directory. Both demo
+catalogue modes use `.demo-data/2026-27/demo-profiles.json`. With custom data paths the registry sits beside the
+review file, or beside the saved-course file when only that path is configured. The builder avoids filename collisions.
+
+Clicking **Use profile** sends the selection to a background worker. The repository locks the registry, rereads and
+validates its contents, merges names, and atomically replaces the file with a completed temporary sibling. The toolbar
+publishes the new `ActiveProfile` only after success. A failed write keeps the previous selection and displays an error.
+Profile selection and recovery leave review and saved-course files untouched.
 
 Review JSON schema version 2 stores `profileId` on each review. Version 1 documents remain unchanged on read and migrate only
 on the next accepted write; migration preserves their rows with an empty author ID. Those ratings remain in UC3 statistics and
@@ -101,7 +114,7 @@ sequenceDiagram
 
 `AppBuilder.configured()` constructs one `JsonReviewRepository` for the selected catalog, including offline demo mode. It injects that object into `SubmitReviewInteractor` as `ReviewSubmissionRepository` and into `CompareCoursesInteractor` as `ReviewRepository`. UC2 validates the form, checks the catalog, and confirms submission only after the repository saves it. UC3 reads the three ratings through its existing `Review` entity and computes counts and means. Its presenter formats them for display. The interactors, entities, and Swing panels have no file or JSON dependencies.
 
-`ActiveProfile` is the single observable local demo identity assembled by `AppBuilder` and shown in the shared `ViewManager` toolbar. Its initial value is `-Dprofile.id` when configured, otherwise `demo-profile`. The editable selector can select an existing name or create one by typing a name and clicking **Use profile**. It is a local demo choice only; it does not authenticate a person. UC2 and UC4 snapshot the profile ID on the event-dispatch thread before starting background work. UC4 ignores results belonging to a profile that is no longer active, clears the previous list, and reloads after switching. UC3 continues reading every review regardless of author.
+`ActiveProfile` supplies the current local identity to the shared toolbar, UC2, and UC4. UC2 and UC4 snapshot the profile ID on the event-dispatch thread before starting background work. UC4 ignores results belonging to a profile that is no longer active, clears the previous list, and reloads after switching. UC3 continues reading every review regardless of author.
 
 ### File format and failure behavior
 
@@ -119,8 +132,7 @@ A version 1 file with one submission looks like this.
       "enjoyment": 5,
       "difficulty": 2,
       "workload": 1,
-      "comment": "The labs helped me understand the lectures.",
-      "profileId": "Alice"
+      "comment": "The labs helped me understand the lectures."
     }
   ]
 }
@@ -363,7 +375,7 @@ sequenceDiagram
 | **Shared · coordinate with affected owners** | `app`, `ViewManagerModel`, `view/ViewManager`, `entity`, `usecase/gateway`, `dataaccess` and the architecture guide | Add one `Screen` value and one `views.addView(...)` call per finished screen. Give each engine only the gateway operations that it consumes. |
 
 **Decisions for the group.** Confirm UC1's Save button and provisional demo-profile name against the original blueprint.
-UC4's JSON location is configurable; the default is `saved-courses.json`. The shared profile selector uses the UC4 saved-course JSON format unchanged.
+UC4's JSON location is configurable and defaults to `saved-courses.json`. The profile registry reads UC4 owner names through its gateway.
 
 ## Verification
 
